@@ -1,0 +1,19 @@
+{
+  "name": "flue-invoice-support-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "agent": "flue run src/agents/invoice-support.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@flue/runtime": "2.3.1"
+  },
+  "devDependencies": {
+    "@flue/cli": "2.3.1",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}
