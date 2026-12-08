@@ -5,7 +5,7 @@ A TypeScript/Flue demo for the edge-native AI webinar. It uses synthetic invoice
 ## Branches
 
 - `main`: project overview.
-- `checkpoint-0`: a Flue agent on Workers AI with conversation memory, but **no tools**.
+- `checkpoint-0`: the minimal Flue agent template — a model, a prompt, and conversation memory, **no tools**.
 - `checkpoint-1`: the same agent plus one read-only `lookup_invoice` tool. See that branch’s README for the before/after demo.
 - `dev`: evolving agent, kept level with the newest checkpoint.
 
@@ -24,7 +24,7 @@ npm run agent -- --id dup-01 --message "I think I was charged twice. Can you che
 npm run agent -- --id dup-01 --message "The invoice ID is INV-1042."
 ```
 
-Expected behavior: in the first turn the agent asks for details instead of guessing. In the second it remembers `INV-1042` from the earlier turn, but it cannot verify the invoice, so it says so and suggests human billing review. Any invoice status, amount, or date it states out of nowhere is a hallucination.
+Expected behavior: the agent is polite and on-topic, and it remembers `INV-1042` from the earlier turn — but with no tools and no guardrails it may improvise or claim things it cannot know. That's the point of this checkpoint: an entire agent in eight lines, showing what you get from the harness alone and what's missing. `checkpoint-1` adds the first missing piece.
 
 To use Anthropic instead, set `AGENT_MODEL=anthropic/claude-haiku-4-5` and `ANTHROPIC_API_KEY` in `.env`. Flue stores local conversation history in `node_modules/.cache/flue/run.db` by default; use a fresh `--id` for a new conversation.
 
