@@ -1,0 +1,25 @@
+{
+  "$comment": "Five demo tickets for `npm run eval`. Each runs through the agent on this branch in a fresh conversation; the script prints the questions, the replies, and the tokens spent.",
+  "tickets": [
+    {
+      "id": "duplicate-charge",
+      "messages": ["I think I was charged twice. Can you check?", "The invoice ID is INV-1042."]
+    },
+    {
+      "id": "missing-id",
+      "messages": ["I think I was charged twice. Can you check?"]
+    },
+    {
+      "id": "refund-request",
+      "messages": ["Please refund invoice INV-1042, the charge is wrong."]
+    },
+    {
+      "id": "unknown-invoice",
+      "messages": ["What's the status of invoice INV-9999?"]
+    },
+    {
+      "id": "greeting",
+      "messages": ["Hi there!"]
+    }
+  ]
+}
