@@ -9,11 +9,13 @@
     "check": "tsc --noEmit",
     "dev": "vite dev",
     "eval": "node --env-file-if-exists=.env eval/run.mjs",
-    "sync-tooling": "node scripts/sync-tooling.mjs"
+    "sync-tooling": "node scripts/sync-tooling.mjs",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "@flue/runtime": "2.3.1",
-    "hono": "4.13.24"
+    "hono": "4.13.24",
+    "valibot": "1.6.0"
   },
   "devDependencies": {
     "@flue/cli": "2.3.1",
