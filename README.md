@@ -26,6 +26,14 @@ npm run agent -- --id dup-01 --message "The invoice ID is INV-1042."
 
 Expected behavior: the agent is polite and on-topic, and it remembers `INV-1042` from the earlier turn — but with no tools and no guardrails it may improvise or claim things it cannot know. That's the point of this checkpoint: an entire agent in eight lines, showing what you get from the harness alone and what's missing. `checkpoint-1` adds the first missing piece.
 
+## AI Gateway
+
+Every model call already routes through your account's AI Gateway: `src/models/via-ai-gateway.ts` re-registers the Workers AI provider with a `cf-aig-gateway-id` header, and the endpoint logs each turn. Open **AI Gateway → Logs** in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/ai/ai-gateway/logs) and you'll see this conversation's requests with tokens, cost, and latency.
+
+The `default` gateway is created automatically on your first request. To keep webinar traffic separate, create a named gateway in the dashboard and set `CLOUDFLARE_GATEWAY_ID` in `.env`.
+
+Flue surfaces the per-turn gateway log ID on the Workers binding path; for local REST runs, correlate by time in the dashboard.
+
 To use Anthropic instead, set `AGENT_MODEL=anthropic/claude-haiku-4-5` and `ANTHROPIC_API_KEY` in `.env`. Flue stores local conversation history in `node_modules/.cache/flue/run.db` by default; use a fresh `--id` for a new conversation.
 
 This is a local demo, not a production billing integration. There is no tool, MCP connection, shell access, or public HTTP endpoint in this checkpoint.

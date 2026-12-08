@@ -1,5 +1,6 @@
 'use agent';
 
+import '../models/via-ai-gateway.ts';
 import { useModel } from '@flue/runtime';
 
 export function InvoiceSupport() {
