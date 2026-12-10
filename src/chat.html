@@ -17,6 +17,9 @@
     .msg { max-width: 70%; padding: .5rem .8rem; border-radius: .8rem; white-space: pre-wrap; }
     .user { align-self: flex-end; background: #0369a1; color: white; }
     .assistant { align-self: flex-start; background: color-mix(in srgb, currentColor 10%, transparent); }
+    .signal { align-self: stretch; max-width: none; font: .75rem/1.4 ui-monospace, monospace; opacity: .65;
+              border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); }
+    .signal::before { content: 'signal · '; font-weight: 600; }
     .meta { font-size: .7rem; opacity: .6; margin-top: .25rem; }
     #thinking { align-self: flex-start; opacity: .6; font-style: italic; padding: 0 1rem; display: none; }
     form { display: flex; gap: .5rem; padding: .75rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
@@ -107,7 +110,9 @@
         .filter((m) => m.parts?.some((p) => p.type === 'text' && p.text))
         .map((m) => {
           const el = document.createElement('div');
-          el.className = `msg ${m.role === 'user' ? 'user' : 'assistant'}`;
+          // Anything that isn't the user or the agent (e.g. a signal appended
+          // by an event hook) is shown as a muted signal line.
+          el.className = `msg ${m.role === 'user' || m.role === 'assistant' ? m.role : 'signal'}`;
           el.textContent = m.parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n\n');
           const tokens = m.metadata?.totalTokens;
           if (m.role === 'assistant' && typeof tokens === 'number') {
