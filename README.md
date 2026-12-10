@@ -44,7 +44,7 @@ What it takes:
 
 - `Dockerfile`: the official `cloudflare/sandbox` image (its tag matches the `@cloudflare/sandbox` version) plus `pandoc` and `weasyprint`, and `sandbox/invoice.css` for the invoice styling.
 - `src/cloudflare.ts`: exports the `Sandbox` Durable Object, which drives the container.
-- `wrangler.jsonc`: the `Sandbox` Durable Object binding, the container declaration, and an *appended* migration (never edit a deployed one).
+- `wrangler.jsonc`: the `Sandbox` Durable Object binding, the container declaration, and an *appended* migration (never edit a deployed one). The container sets `instance_type: "standard-1"`: the image is ~2.5 GB, which doesn't fit the default `lite` instance's 2 GB disk.
 - `@cloudflare/sandbox` **0.12.x**, pinned: Flue’s Cloudflare Sandbox integration targets the 0.x `getSandbox()` API, which 1.0 replaced.
 
 **Why one tool, not a shell.** Flue’s `useSandbox()` would hand the model `read`/`write`/`bash` in the container. Here the model only writes the document and code runs the one command — reliable, and the main model’s tool list stays one short entry, so checkpoint 3’s token savings hold.
