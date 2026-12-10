@@ -1,26 +1,15 @@
 // Clef (decides) and Clairic (extracts): Cloudflare's System One models on
-// Workers AI. Called over the REST API through the same AI Gateway as the
-// main model. They read text and return typed answers with confidence
-// scores — no generated prose, so they cost input tokens only.
+// Workers AI. Called through the Workers AI binding (env.AI), via the same
+// AI Gateway as the main model. They read text and return typed answers with
+// confidence scores — no generated prose, so they cost input tokens only.
 
 export type RequestType = 'invoice_question' | 'duplicate_charge' | 'other';
 export type Details = { billing_month?: string; amount?: string; charge_date?: string; card_last4?: string };
 
 async function run(model: 'clef' | 'clairic', body: object) {
-  const res = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/cloudflare/${model}`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.CLOUDFLARE_API_KEY}`,
-        'cf-aig-gateway-id': process.env.CLOUDFLARE_GATEWAY_ID?.trim() || 'default',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ model, ...body }),
-    },
-  );
-  if (!res.ok) throw new Error(`${model} failed: ${res.status} ${await res.text()}`);
-  const { result } = await res.json();
+  // Imported here, not at the top, so tests can load this module in plain Node.
+  const { env } = await import('cloudflare:workers');
+  const result = await env.AI.run(`@cf/cloudflare/${model}`, { model, ...body }, { gateway: { id: 'default' } });
   console.error(`[usage] tokens: ${result.usage.input_tokens} (${model})`);
   return result.answers;
 }

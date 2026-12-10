@@ -1,6 +1,5 @@
 'use agent';
 
-import '../models/via-ai-gateway.ts';
 import { observe, useAgentStart, useDelivery, useModel, usePersistentState } from '@flue/runtime';
 import { listInvoices, listPayments, lookupInvoice } from '../invoices.ts';
 import { type Details, type RequestType, classify, extract, judgeDuplicate } from '../system-one.ts';
@@ -35,7 +34,9 @@ function shiftDate(date: string, days: number) {
 }
 
 export function InvoiceSupport() {
-  useModel(process.env.AGENT_MODEL?.trim() || 'cloudflare-workers-ai/@cf/openai/gpt-oss-20b');
+  // On the Cloudflare target, `cloudflare/...` runs through the Workers AI
+  // binding (env.AI) and AI Gateway by default — no API keys.
+  useModel('cloudflare/@cf/openai/gpt-oss-20b');
   const today = new Date().toISOString().slice(0, 10);
   const delivery = useDelivery();
 
