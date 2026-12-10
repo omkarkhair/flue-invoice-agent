@@ -8,13 +8,14 @@ A TypeScript/Flue demo for the edge-native AI webinar. It uses synthetic invoice
 - `checkpoint-0`: the minimal Flue agent template — a model, a prompt, and conversation history, **no tools**.
 - `checkpoint-1`: adds **tools** (read-only invoice and payment lookups, a billing escalation) and **memory** (`usePersistentState`).
 - `checkpoint-2`: moves the lookups into two **subagents**, each with its own fresh context.
+- `checkpoint-3`: **Clef and Clairic** take over the routing, extraction, and decisions; code does the lookups; the LLM only writes the reply.
 - `dev`: evolving agent, kept level with the newest checkpoint.
 
-Each checkpoint branches from the previous one, so `git diff checkpoint-1 checkpoint-2` shows exactly one lesson.
+Each checkpoint branches from the previous one, so `git diff checkpoint-2 checkpoint-3` shows exactly one lesson.
 
-## Run checkpoint 2
+## Run checkpoint 3
 
-Requires Node.js 22.19+. The local agent calls `@cf/openai/gpt-oss-20b` through the Workers AI REST API, routed through AI Gateway. No Worker deployment is required.
+Requires Node.js 22.19+. The local agent calls `@cf/openai/gpt-oss-20b`, `@cf/cloudflare/clef`, and `@cf/cloudflare/clairic` through the Workers AI REST API, routed through AI Gateway. No Worker deployment is required.
 
 In the [Workers AI dashboard](https://dash.cloudflare.com/?to=/:account/ai/workers-ai), select **Use REST API**, create a scoped **Workers AI API Token** (not your Global API Key), and copy the account ID. If you don’t already have a `.env`, copy `.env.example` to `.env`. Set `CLOUDFLARE_ACCOUNT_ID` and put the token in `CLOUDFLARE_API_KEY`.
 
@@ -33,7 +34,7 @@ npm run agent -- --id bill-01 --message "Why is my bill higher this month?"
 npm run agent -- --id bill-01 --message "It was my November bill, \$85."
 ```
 
-Expected: the agent asks for the month and amount, hands the lookup to the `invoice_explainer` subagent, and explains the $36 increase — two seats added on Nov 3, plus proration.
+Expected: the agent asks for the month and amount, then explains the $36 increase — two seats added on Nov 3, plus proration.
 
 **I was charged twice.** Needs the amount, the charge date, and the card’s last 4 digits.
 
@@ -42,42 +43,45 @@ npm run agent -- --id dup-01 --message "I think I was charged twice."
 npm run agent -- --id dup-01 --message "It was \$49 on October 18, card ending 4242."
 ```
 
-Expected: the `payment_investigator` subagent finds two successful $49 charges on Oct 18, the agent calls `escalate_to_billing` once and shares the ticket ID. Ask about the Sep 18 and Sep 20 charges instead and it explains that a declined charge followed by a retry is not a duplicate.
+Expected: the agent confirms the duplicate $49 charge on Oct 18 and shares a billing ticket ID. Ask about the Sep 18 and Sep 20 charges instead and it explains that a declined charge followed by a retry is not a duplicate.
+
+Watch the `[usage]` lines: Clef and Clairic log their own, and the main model makes one call per message.
 
 ## What this checkpoint adds
 
-**Subagents.** In checkpoint 1, one model did everything: every invoice list and payment search landed in the conversation, and every later round re-sent all of it. Now the parent keeps the conversation, the memory, and the escalation, and delegates the lookups with Flue’s built-in `task` tool:
+In checkpoints 1 and 2 the LLM decided everything: what kind of request it was, whether it had enough details, which lookups to run, and whether to escalate. Each decision cost model rounds. Now those decisions run in `useAgentStart`, before the main model reads the message (`src/agents/invoice-support.ts`):
 
-- `invoice_explainer` (`src/subagents/invoice-explainer.ts`) — `list_invoices` + `lookup_invoice`; returns both months’ line items and the difference.
-- `payment_investigator` (`src/subagents/payment-investigator.ts`) — `list_payments`; returns a verdict (duplicate, not a duplicate, not found) with the supporting payments.
+1. **Clef classifies** the request — `invoice_question`, `duplicate_charge`, or `other` — with a probability for each.
+2. **Clairic extracts** the details from the message — billing month, amount, charge date, card last 4 — with confidence scores. Code keeps the ones Clairic is sure of and merges them into memory.
+3. **Code checks** what’s still missing. If anything is, the model is told to ask for exactly that.
+4. **Code investigates** once everything is there. The details are exact, so no model needs to plan the lookup: code fetches that month’s and the previous month’s invoices, or the card’s payments around the charge date.
+5. **Clef decides the duplicate verdict** from those payments: duplicate, failed-then-retried, refunded, or not found.
+6. **Code escalates** on a duplicate — the hand-off is a code decision now, guarded by `billingTicket` so it happens once.
 
-Each subagent starts from a fresh context with only its own instructions and tools, and only its short final answer comes back to the parent. It sees none of the parent’s conversation or memory, so the parent must put every detail in the task prompt. Side effects stay in the parent, where the escalation guard lives.
+The outcome reaches the model as a **case brief**: a signal appended to the conversation with what to say and the facts to say it with. The main model has a short static prompt, no tools, and no subagents — it writes one reply. `src/system-one.ts` holds the three Clef/Clairic calls.
 
-**Counting subagent tokens.** `useResponseFinish` only reports the parent’s own model calls — it would hide everything the subagents spend. So this checkpoint meters with Flue’s runtime `observe()` instead: one `[usage]` line per model call, parent and subagent alike, which `npm run eval` adds up.
+**Two things learned building it.**
 
-**Results** (gpt-oss-20b, `npm run eval`, same five tickets, all answered correctly):
+- *Tell the model through a signal, not the prompt.* The model’s first call in a turn uses the render from before `useAgentStart` ran, so instructions computed from fresh state arrive a turn late. Flue’s documented intake pattern is to announce what was loaded with a signal (`ctx.append`), which the model reads in the same turn.
+- *Read the confidence scores.* Clairic’s `date` type always guesses a date, so “Card ending 4242” would get one. Asking for `null` when no date is mentioned fixes charge dates; billing months use a `text` field (“November”) that code turns into `2026-11`.
+
+**Results** (gpt-oss-20b, `npm run eval`, same five tickets, all answered correctly; checkpoint 3 includes Clef and Clairic tokens):
 
 | | Run 1 | Run 2 | Run 3 |
 |---|---|---|---|
 | checkpoint 1 — one agent, all tools | 36,836 | 37,149 | |
 | checkpoint 2 — subagents | 17,296 | 17,215 | 13,828 |
+| checkpoint 3 — Clef, Clairic, code | 10,922 | 10,977 | 11,172 |
 
-Roughly half the tokens. Part of that is context isolation; part is that each specialist gets a short, focused prompt and only the tools it needs. Runs vary — the model decides how many tool rounds to take — so compare several.
+About 70% fewer tokens than checkpoint 1 — and steady from run to run, because code now decides the steps instead of the model. Roughly half of checkpoint 3’s tokens are Clef and Clairic, which bill input tokens only.
 
-**Still prompt-only.** The parent model still decides the request type, when it has enough details, and which subagent to call. Checkpoint 3 moves those decisions to Clef and Clairic.
+A first version kept checkpoint 2’s subagents and put Clef and Clairic in front of them. Routing became deterministic, but tokens didn’t drop: the subagents’ tool loops were the expensive part, and Clef and Clairic weren’t replacing them.
 
-## What checkpoint 1 added
+## Earlier checkpoints
 
-**Tools.** Three read-only lookups — `list_invoices`, `lookup_invoice`, `list_payments` (now mounted by the subagents) — fixed to one synthetic account (`demo-customer`). The model can filter, but application code chooses the account, and each input schema rejects anything else. `src/invoices.ts` holds the data as plain literals: six months of invoices and ten payments, with a real duplicate, a declined-then-retried charge, a refund, and a bill that went up.
+**Checkpoint 2 — subagents.** The parent delegated lookups to `invoice_explainer` and `payment_investigator` through Flue’s `task` tool; each ran in a fresh context and returned only a short answer. Lesson kept here: `useResponseFinish` doesn’t include subagent tokens, so token metering uses the runtime `observe()` — one `[usage]` line per model call.
 
-**Memory.** Flue already keeps the conversation history durably. `usePersistentState` adds memory your code can read and act on:
-
-- `details` — what the customer told us (request type, month, amount, date, card last 4), saved through the `remember` tool.
-- `billingTicket` — the escalation guard: `escalate_to_billing` returns the existing ticket ID instead of filing a second one.
-
-Both survive turns and restarts for the life of the conversation.
-
-**One gotcha.** The remembered details are deliberately *not* interpolated into the prompt. Flue re-renders the agent before every model call; if the instructions change mid-turn, it inserts a `System instructions updated` signal, and a small model treats that as a new message and drops its task. Instead `remember` returns everything known so far as its tool result.
+**Checkpoint 1 — tools and memory.** `src/invoices.ts` holds the synthetic data as plain literals: six months of invoices and ten payments, with a real duplicate, a declined-then-retried charge, a refund, and a bill that went up. `usePersistentState` holds the memory — the customer’s `details`, and `billingTicket` as the escalation guard. Both survive turns and restarts for the life of the conversation.
 
 ## Test locally
 
@@ -111,11 +115,11 @@ curl -X POST 'http://localhost:5173/agents/invoice-support/dup-01' \
 curl 'http://localhost:5173/agents/invoice-support/dup-01'   # read the conversation
 ```
 
-**Smoke test.** `npm run eval` runs the five tickets in `eval/tickets.json` — two bill questions, two duplicate-charge claims (one real, one a retry), one off-topic — printing each question, response, and tokens spent (all model rounds included). `npm test` covers the data and the tools’ input validation without calling a model.
+**Smoke test.** `npm run eval` runs the five tickets in `eval/tickets.json` — two bill questions, two duplicate-charge claims (one real, one a retry), one off-topic — printing each question, response, and tokens spent (every model call included, Clef and Clairic too). `npm test` covers the data and the month parsing without calling a model.
 
 ## AI Gateway
 
-Every model call already routes through your account's AI Gateway: `src/models/via-ai-gateway.ts` re-registers the Workers AI provider with a `cf-aig-gateway-id` header, and the endpoint logs each turn. Open **AI Gateway → Logs** in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/ai/ai-gateway/logs) and you'll see each model round as its own request, with tokens, cost, and latency.
+Every model call already routes through your account's AI Gateway: `src/models/via-ai-gateway.ts` re-registers the Workers AI provider with a `cf-aig-gateway-id` header, and `src/system-one.ts` sends the same header on its Clef and Clairic calls. Open **AI Gateway → Logs** in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/ai/ai-gateway/logs) and you'll see each model round as its own request, with tokens, cost, and latency.
 
 The `default` gateway is created automatically on your first request. To keep webinar traffic separate, create a named gateway in the dashboard and set `CLOUDFLARE_GATEWAY_ID` in `.env`.
 
