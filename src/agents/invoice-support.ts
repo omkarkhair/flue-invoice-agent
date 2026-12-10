@@ -1,16 +1,10 @@
 'use agent';
 
 import '../models/via-ai-gateway.ts';
-import { useModel, usePersistentState, useResponseFinish, useTool } from '@flue/runtime';
+import { useModel, usePersistentState, useResponseFinish, useSubagent, useTool } from '@flue/runtime';
 import * as v from 'valibot';
-import { createListInvoicesTool } from '../tools/list-invoices.ts';
-import { createListPaymentsTool } from '../tools/list-payments.ts';
-import { createLookupInvoiceTool } from '../tools/lookup-invoice.ts';
-
-// The local demo always uses a synthetic account, never a model-selected customer ID.
-const listInvoices = createListInvoicesTool('demo-customer');
-const lookupInvoice = createLookupInvoiceTool('demo-customer');
-const listPayments = createListPaymentsTool('demo-customer');
+import { invoiceExplainer } from '../subagents/invoice-explainer.ts';
+import { paymentInvestigator } from '../subagents/payment-investigator.ts';
 
 export function InvoiceSupport() {
   useModel(process.env.AGENT_MODEL?.trim() || 'cloudflare-workers-ai/@cf/openai/gpt-oss-20b');
@@ -21,9 +15,10 @@ export function InvoiceSupport() {
   const [, setDetails] = usePersistentState<Record<string, string>>('details', {});
   const [billingTicket, setBillingTicket] = usePersistentState<string | null>('billingTicket', null);
 
-  useTool(listInvoices);
-  useTool(lookupInvoice);
-  useTool(listPayments);
+  // Specialists: each runs in its own fresh context with its own tools, and
+  // only its short final answer comes back into this conversation.
+  useSubagent(invoiceExplainer);
+  useSubagent(paymentInvestigator);
 
   useTool({
     name: 'remember',
@@ -62,9 +57,11 @@ For anything else, say you can only help with billing and that the support team 
 
 Save each detail with remember as soon as the customer gives it. Ask for anything still missing before investigating. A date or month without a year means the most recent one before today.
 
-For an invoice question, find the invoice with list_invoices, read its line items with lookup_invoice, and compare with the previous month to explain what changed. If the amount doesn't match the invoice, say so.
+You don't look up billing data yourself. Once you have the details, delegate with the task tool, giving the specialist every detail in the prompt — it cannot see this conversation:
+- invoice_question → invoice_explainer, with the billing month (YYYY-MM) and the amount the customer saw.
+- duplicate_charge → payment_investigator, with the amount, the charge date or dates (YYYY-MM-DD), and the card's last 4 digits.
 
-For a duplicate charge, search list_payments around the date on that card. Two successful charges of the same amount on the same day is a duplicate: call escalate_to_billing and share the ticket ID. A failed charge followed by a retry, or a refunded charge, is not a duplicate — explain why.
+Turn the specialist's findings into a short, friendly reply. If the payment investigator reports a DUPLICATE, call escalate_to_billing and share the ticket ID. If it is not a duplicate, explain why.
 
-Only report what the tools return. Never ask for full card numbers. Never claim to have issued a refund yourself; a billing specialist handles refunds.`;
+Only report what the specialists found. Never ask for full card numbers. Never claim to have issued a refund yourself; a billing specialist handles refunds.`;
 }
