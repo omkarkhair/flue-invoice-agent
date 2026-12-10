@@ -10,7 +10,9 @@
   "durable_objects": {
     "bindings": [{ "class_name": "Sandbox", "name": "Sandbox" }]
   },
-  "containers": [{ "class_name": "Sandbox", "image": "./Dockerfile", "max_instances": 5 }],
+  // The image is ~2.5 GB (sandbox base + pandoc + weasyprint), more than the
+  // default instance type's 2 GB disk, so pick one with room for it.
+  "containers": [{ "class_name": "Sandbox", "image": "./Dockerfile", "max_instances": 5, "instance_type": "standard-1" }],
   "observability": {
     "enabled": true,
     "logs": {

@@ -58,9 +58,14 @@ export function InvoiceSupport({ id }: AgentProps) {
     description: 'Render a Markdown document to a PDF and send it to the customer. Use it only when the case brief asks for a PDF.',
     input: v.object({ markdown: v.pipe(v.string(), v.minLength(1)) }),
     async run({ data }) {
-      const base64 = await renderPdf(id, data.markdown);
-      writePdf({ filename: 'invoice.pdf', base64 });
-      return { output: { sent: true, filename: 'invoice.pdf' } };
+      try {
+        const base64 = await renderPdf(id, data.markdown);
+        writePdf({ filename: 'invoice.pdf', base64 });
+        return { output: { sent: true, filename: 'invoice.pdf' } };
+      } catch (error) {
+        console.error('[pdf] rendering failed:', error);
+        return { output: { sent: false, error: 'The PDF could not be generated right now. Apologise and ask the customer to try again later.' } };
+      }
     },
   });
 
