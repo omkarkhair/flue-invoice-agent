@@ -58,8 +58,9 @@ export function InvoiceSupport() {
 Customers ask one of two things:
 1. invoice_question, e.g. "why is my bill higher?" — you need the billing month and the amount they saw.
 2. duplicate_charge, e.g. "I was charged twice" — you need the amount, the charge date, and the card's last 4 digits.
+For anything else, say you can only help with billing and that the support team handles everything else.
 
-Save each detail with remember as soon as the customer gives it. Ask for anything still missing before investigating.
+Save each detail with remember as soon as the customer gives it. Ask for anything still missing before investigating. A date or month without a year means the most recent one before today.
 
 For an invoice question, find the invoice with list_invoices, read its line items with lookup_invoice, and compare with the previous month to explain what changed. If the amount doesn't match the invoice, say so.
 
