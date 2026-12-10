@@ -1,59 +1,70 @@
 #!/usr/bin/env node
-// Webinar helper: move this branch's code to a checkpoint, one step at a time.
+// Webinar helper: replace the code in this folder with a checkpoint's code.
 //
-//   node scripts/checkpoint.mjs 2           copy checkpoint-2 here and commit it
-//   node scripts/checkpoint.mjs 2 --force   same, discarding uncommitted edits
+//   node scripts/checkpoint.mjs 2
 //
-// Copies the checkpoint's files over the working tree (including deletions),
-// commits the result as "Checkpoint N" so `git diff HEAD~1` shows the step,
-// and runs `npm install` when dependencies changed. Never switches branches;
-// leaves untracked files such as .env and node_modules alone. This script
-// excludes itself, since the checkpoint branches don't contain it.
+// Writes checkpoint-2's files into the working tree, deletes files that
+// checkpoint doesn't have, and runs `npm install` when dependencies changed.
+// It only *reads* from git: no commits, no staging, no branch switches — what
+// you commit is up to you. Untracked files such as .env and node_modules are
+// left alone, and this script never deletes itself.
 
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 const SELF = 'scripts/checkpoint.mjs';
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const read = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
+const lines = (text) => text.split('\n').filter(Boolean);
 const fail = (message) => {
   console.error(`✗ ${message}`);
   process.exit(1);
 };
 
-const [step] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
-const force = process.argv.includes('--force');
-if (!/^\d+$/.test(step ?? '')) fail('Usage: node scripts/checkpoint.mjs <number> [--force]');
+const [step] = process.argv.slice(2);
+if (!/^\d+$/.test(step ?? '')) fail('Usage: node scripts/checkpoint.mjs <number>');
 
+const root = read('rev-parse', '--show-toplevel');
+const checkpoints = lines(read('for-each-ref', '--format=%(refname:short)', 'refs/heads/checkpoint-*'));
 const source = `checkpoint-${step}`;
-try {
-  git('rev-parse', '--verify', '--quiet', `refs/heads/${source}`);
-} catch {
-  const available = git('for-each-ref', '--format=%(refname:short)', 'refs/heads/checkpoint-*');
-  fail(`No branch ${source}. Available:\n${available}`);
+if (!checkpoints.includes(source)) fail(`No branch ${source}. Available: ${checkpoints.join(', ')}`);
+
+const filesIn = (ref) => lines(read('ls-tree', '-r', '--name-only', ref));
+const target = new Set(filesIn(source));
+const known = new Set(checkpoints.flatMap(filesIn)); // every file any checkpoint has
+const contents = (file) => (existsSync(join(root, file)) ? readFileSync(join(root, file)) : null);
+const before = new Map([...known].map((file) => [file, contents(file)]));
+
+// Delete files that belong to other checkpoints but not this one.
+for (const file of known) {
+  if (target.has(file) || file === SELF || before.get(file) === null) continue;
+  rmSync(join(root, file));
+  for (let dir = dirname(join(root, file)); dir !== root && readdirSync(dir).length === 0; dir = dirname(dir)) {
+    rmdirSync(dir);
+  }
 }
 
-if (git('status', '--porcelain', '--untracked-files=no') && !force) {
-  fail('You have uncommitted changes. Commit them, or re-run with --force to discard them.');
+// Write this checkpoint's files (overwriting what's there).
+const archive = execFileSync('git', ['archive', '--format=tar', source], { maxBuffer: 1 << 28 });
+execFileSync('tar', ['-x', '-C', root], { input: archive });
+
+const summary = { added: [], changed: [], deleted: [] };
+for (const file of known) {
+  const was = before.get(file);
+  const now = contents(file);
+  if (was === null && now !== null) summary.added.push(file);
+  else if (was !== null && now === null) summary.deleted.push(file);
+  else if (was !== null && now !== null && !was.equals(now)) summary.changed.push(file);
 }
 
-const changed = (path) => git('diff', '--name-only', 'HEAD', source, '--', path) !== '';
-const depsChanged = changed('package.json') || changed('package-lock.json');
-
-// No-overlay restore: files that don't exist in the checkpoint are deleted.
-git('restore', `--source=${source}`, '--staged', '--worktree', '--', '.', `:(exclude)${SELF}`);
-
-if (!git('diff', '--cached', '--name-only')) {
-  console.log(`Already at ${source}; nothing to change.`);
-  process.exit(0);
+console.log(`✓ Code is now at ${source}: ${read('log', '-1', '--format=%s', source)}`);
+for (const [kind, files] of Object.entries(summary)) {
+  for (const file of files) console.log(`  ${kind.padEnd(7)} ${file}`);
 }
+if (!summary.added.length && !summary.changed.length && !summary.deleted.length) console.log('  (no changes)');
 
-git('commit', '--quiet', '-m', `Checkpoint ${step}`);
-console.log(`✓ Now at ${source}: ${git('log', '-1', '--format=%s', source)}\n`);
-console.log(git('diff', '--stat', 'HEAD~1', 'HEAD'));
-
-if (depsChanged) {
+if (['package.json', 'package-lock.json'].some((file) => summary.changed.includes(file) || summary.added.includes(file))) {
   console.log('\nDependencies changed, running npm install…');
-  execFileSync('npm', ['install', '--no-audit', '--no-fund'], { stdio: 'inherit' });
+  execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
   console.log('Restart `npm run dev` if it is running.');
 }
-
-console.log(`\nShow the step:  git diff HEAD~1 -- src/`);
