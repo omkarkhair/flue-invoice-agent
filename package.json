@@ -7,15 +7,19 @@
   "scripts": {
     "agent": "flue run src/agents/invoice-support.ts",
     "check": "tsc --noEmit",
+    "dev": "vite dev",
     "eval": "node --env-file-if-exists=.env eval/run.mjs",
     "sync-tooling": "node scripts/sync-tooling.mjs"
   },
   "dependencies": {
-    "@flue/runtime": "2.3.1"
+    "@flue/runtime": "2.3.1",
+    "hono": "4.13.24"
   },
   "devDependencies": {
     "@flue/cli": "2.3.1",
+    "@flue/vite": "2.3.1",
     "@types/node": "22.20.7",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "^8.0.0"
   }
 }

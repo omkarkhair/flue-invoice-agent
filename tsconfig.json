@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["flue.config.ts", "src/**/*.ts", "test/**/*.ts"]
+  "include": ["flue.config.ts", "vite.config.ts", "src/**/*.ts", "test/**/*.ts"]
 }
