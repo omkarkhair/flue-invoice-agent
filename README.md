@@ -26,6 +26,45 @@ npm run agent -- --id dup-01 --message "The invoice ID is INV-1042."
 
 Expected behavior: the agent is polite and on-topic, and it remembers `INV-1042` from the earlier turn — but with no tools and no guardrails it may improvise or claim things it cannot know. That's the point of this checkpoint: an entire agent in eight lines, showing what you get from the harness alone and what's missing. `checkpoint-1` adds the first missing piece.
 
+## Test locally
+
+All of these run the agent in plain Node, calling Workers AI over the REST API.
+
+**One message from the CLI.** `flue run` sends one message, prints the reply, and exits:
+
+```sh
+npm run agent -- --message "I think I was charged twice. Can you check?"
+```
+
+(Always put `--` after `npm run agent` so the flags reach Flue.)
+
+**Multi-turn conversation.** Pass the same `--id` to continue a conversation. History persists between runs in `node_modules/.cache/flue/run.db`; use a fresh `--id` to start over:
+
+```sh
+npm run agent -- --id dup-01 --message "I think I was charged twice. Can you check?"
+npm run agent -- --id dup-01 --message "The invoice ID is INV-1042."
+```
+
+**Browser chat.** Start the dev server and open the static test page served by `app.ts`:
+
+```sh
+npm run dev
+# → http://localhost:5173  (chat page, conversation id in the header)
+```
+
+**Headless HTTP.** With the dev server running, talk to the same agent routes the page uses:
+
+```sh
+curl -X POST 'http://localhost:5173/agents/invoice-support/dup-01' \
+  -H 'Content-Type: application/json' \
+  -d '{"kind": "user", "body": "I think I was charged twice. Can you check?"}'
+# → 202 { "streamUrl": "...", "submissionId": "..." }
+
+curl 'http://localhost:5173/agents/invoice-support/dup-01'   # read the conversation
+```
+
+**Smoke test.** `npm run eval` runs the five tickets in `eval/tickets.json` through the agent, printing each question, response, and tokens spent.
+
 ## AI Gateway
 
 Every model call already routes through your account's AI Gateway: `src/models/via-ai-gateway.ts` re-registers the Workers AI provider with a `cf-aig-gateway-id` header, and the endpoint logs each turn. Open **AI Gateway → Logs** in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/ai/ai-gateway/logs) and you'll see this conversation's requests with tokens, cost, and latency.
