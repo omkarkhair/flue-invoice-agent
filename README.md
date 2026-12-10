@@ -69,7 +69,7 @@ curl -X POST 'http://localhost:5173/agents/invoice-support/dup-01' \
 curl 'http://localhost:5173/agents/invoice-support/dup-01'   # read the conversation
 ```
 
-**Smoke test.** `npm run eval` runs the five tickets in `eval/tickets.json` through the agent, printing each question, response, and tokens spent.
+**Smoke test.** `npm run eval` runs the five tickets in `eval/tickets.json` through the agent, printing each question, response, and tokens spent. `npm test` covers the tool's input validation and account scoping without calling a model.
 
 ## AI Gateway
 
