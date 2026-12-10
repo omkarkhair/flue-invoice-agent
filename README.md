@@ -7,11 +7,12 @@ A TypeScript/Flue demo for the edge-native AI webinar. It uses synthetic invoice
 - `main`: project overview.
 - `checkpoint-0`: the minimal Flue agent template — a model, a prompt, and conversation history, **no tools**.
 - `checkpoint-1`: adds **tools** (read-only invoice and payment lookups, a billing escalation) and **memory** (`usePersistentState`).
+- `checkpoint-2`: moves the lookups into two **subagents**, each with its own fresh context.
 - `dev`: evolving agent, kept level with the newest checkpoint.
 
-Each checkpoint branches from the previous one, so `git diff checkpoint-0 checkpoint-1` shows exactly one lesson.
+Each checkpoint branches from the previous one, so `git diff checkpoint-1 checkpoint-2` shows exactly one lesson.
 
-## Run checkpoint 1
+## Run checkpoint 2
 
 Requires Node.js 22.19+. The local agent calls `@cf/openai/gpt-oss-20b` through the Workers AI REST API, routed through AI Gateway. No Worker deployment is required.
 
@@ -32,7 +33,7 @@ npm run agent -- --id bill-01 --message "Why is my bill higher this month?"
 npm run agent -- --id bill-01 --message "It was my November bill, \$85."
 ```
 
-Expected: the agent asks for the month and amount, then lists invoices, reads November’s and October’s line items, and explains the $36 increase — two seats added on Nov 3, plus proration.
+Expected: the agent asks for the month and amount, hands the lookup to the `invoice_explainer` subagent, and explains the $36 increase — two seats added on Nov 3, plus proration.
 
 **I was charged twice.** Needs the amount, the charge date, and the card’s last 4 digits.
 
@@ -41,13 +42,33 @@ npm run agent -- --id dup-01 --message "I think I was charged twice."
 npm run agent -- --id dup-01 --message "It was \$49 on October 18, card ending 4242."
 ```
 
-Expected: the agent finds two successful $49 charges on Oct 18, calls `escalate_to_billing` once, and shares the ticket ID. Ask about the Sep 18 and Sep 20 charges instead and it explains that a declined charge followed by a retry is not a duplicate.
-
-Watch the tool calls in the output: a single answer often takes 4–6 model rounds (list, look up, compare), and each round re-sends the whole conversation. That’s the token bill later checkpoints cut.
+Expected: the `payment_investigator` subagent finds two successful $49 charges on Oct 18, the agent calls `escalate_to_billing` once and shares the ticket ID. Ask about the Sep 18 and Sep 20 charges instead and it explains that a declined charge followed by a retry is not a duplicate.
 
 ## What this checkpoint adds
 
-**Tools.** Three read-only lookups — `list_invoices`, `lookup_invoice`, `list_payments` — fixed to one synthetic account (`demo-customer`). The model can filter, but application code chooses the account, and each input schema rejects anything else. `src/invoices.ts` holds the data as plain literals: six months of invoices and ten payments, with a real duplicate, a declined-then-retried charge, a refund, and a bill that went up.
+**Subagents.** In checkpoint 1, one model did everything: every invoice list and payment search landed in the conversation, and every later round re-sent all of it. Now the parent keeps the conversation, the memory, and the escalation, and delegates the lookups with Flue’s built-in `task` tool:
+
+- `invoice_explainer` (`src/subagents/invoice-explainer.ts`) — `list_invoices` + `lookup_invoice`; returns both months’ line items and the difference.
+- `payment_investigator` (`src/subagents/payment-investigator.ts`) — `list_payments`; returns a verdict (duplicate, not a duplicate, not found) with the supporting payments.
+
+Each subagent starts from a fresh context with only its own instructions and tools, and only its short final answer comes back to the parent. It sees none of the parent’s conversation or memory, so the parent must put every detail in the task prompt. Side effects stay in the parent, where the escalation guard lives.
+
+**Counting subagent tokens.** `useResponseFinish` only reports the parent’s own model calls — it would hide everything the subagents spend. So this checkpoint meters with Flue’s runtime `observe()` instead: one `[usage]` line per model call, parent and subagent alike, which `npm run eval` adds up.
+
+**Results** (gpt-oss-20b, `npm run eval`, same five tickets, all answered correctly):
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| checkpoint 1 — one agent, all tools | 36,836 | 37,149 | |
+| checkpoint 2 — subagents | 17,296 | 17,215 | 13,828 |
+
+Roughly half the tokens. Part of that is context isolation; part is that each specialist gets a short, focused prompt and only the tools it needs. Runs vary — the model decides how many tool rounds to take — so compare several.
+
+**Still prompt-only.** The parent model still decides the request type, when it has enough details, and which subagent to call. Checkpoint 3 moves those decisions to Clef and Clairic.
+
+## What checkpoint 1 added
+
+**Tools.** Three read-only lookups — `list_invoices`, `lookup_invoice`, `list_payments` (now mounted by the subagents) — fixed to one synthetic account (`demo-customer`). The model can filter, but application code chooses the account, and each input schema rejects anything else. `src/invoices.ts` holds the data as plain literals: six months of invoices and ten payments, with a real duplicate, a declined-then-retried charge, a refund, and a bill that went up.
 
 **Memory.** Flue already keeps the conversation history durably. `usePersistentState` adds memory your code can read and act on:
 
@@ -57,8 +78,6 @@ Watch the tool calls in the output: a single answer often takes 4–6 model roun
 Both survive turns and restarts for the life of the conversation.
 
 **One gotcha.** The remembered details are deliberately *not* interpolated into the prompt. Flue re-renders the agent before every model call; if the instructions change mid-turn, it inserts a `System instructions updated` signal, and a small model treats that as a new message and drops its task. Instead `remember` returns everything known so far as its tool result.
-
-**Still prompt-only.** Which details each request type needs, asking before investigating, and calling `remember` at all are instructions, not code — and the model doesn’t always follow them. Later checkpoints move those decisions out of the big model.
 
 ## Test locally
 
