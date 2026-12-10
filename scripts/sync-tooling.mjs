@@ -7,7 +7,7 @@
 import { execSync } from 'node:child_process';
 
 const source = process.argv[2] ?? 'dev';
-const branches = execSync('git for-each-ref --format=%(refname:short) refs/heads/checkpoint-*')
+const branches = execSync("git for-each-ref --format='%(refname:short)' 'refs/heads/checkpoint-*'")
   .toString()
   .trim()
   .split('\n')

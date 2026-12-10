@@ -2,24 +2,24 @@
   "$comment": "Five demo tickets for `npm run eval`. Each runs through the agent on this branch in a fresh conversation; the script prints the questions, the replies, and the tokens spent.",
   "tickets": [
     {
-      "id": "duplicate-charge",
-      "messages": ["I think I was charged twice. Can you check?", "The invoice ID is INV-1042."]
+      "id": "bill-higher",
+      "messages": ["Why is my bill higher this month?", "It was my November bill, $85."]
     },
     {
-      "id": "missing-id",
-      "messages": ["I think I was charged twice. Can you check?"]
+      "id": "bill-wrong-amount",
+      "messages": ["Can you explain my October invoice? It says $59."]
     },
     {
-      "id": "refund-request",
-      "messages": ["Please refund invoice INV-1042, the charge is wrong."]
+      "id": "duplicate-real",
+      "messages": ["I think I was charged twice.", "It was $49 on October 18, card ending 4242."]
     },
     {
-      "id": "unknown-invoice",
-      "messages": ["What's the status of invoice INV-9999?"]
+      "id": "duplicate-retry",
+      "messages": ["I see two $49 charges on my card ending 4242, on September 18 and September 20. Was I charged twice?"]
     },
     {
-      "id": "greeting",
-      "messages": ["Hi there!"]
+      "id": "off-topic",
+      "messages": ["Can you help me reset my password?"]
     }
   ]
 }
