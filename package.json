@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.19.0" },
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "dev": "vite dev",
@@ -13,6 +15,7 @@
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
+    "@cloudflare/sandbox": "0.12.14",
     "@flue/runtime": "2.3.1",
     "hono": "4.13.24",
     "valibot": "1.6.0"

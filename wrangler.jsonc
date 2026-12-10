@@ -6,6 +6,11 @@
   "ai": {
     "binding": "AI"
   },
+  // Cloudflare Sandbox: a Durable Object that drives a container built from ./Dockerfile.
+  "durable_objects": {
+    "bindings": [{ "class_name": "Sandbox", "name": "Sandbox" }]
+  },
+  "containers": [{ "class_name": "Sandbox", "image": "./Dockerfile", "max_instances": 5 }],
   "observability": {
     "enabled": true,
     "logs": {
@@ -18,6 +23,7 @@
     }
   },
   "migrations": [
-    { "tag": "flue-class-FlueInvoiceSupportAgent", "new_sqlite_classes": ["FlueInvoiceSupportAgent"] }
+    { "tag": "flue-class-FlueInvoiceSupportAgent", "new_sqlite_classes": ["FlueInvoiceSupportAgent"] },
+    { "tag": "sandbox", "new_sqlite_classes": ["Sandbox"] }
   ]
 }

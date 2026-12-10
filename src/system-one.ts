@@ -3,8 +3,8 @@
 // AI Gateway as the main model. They read text and return typed answers with
 // confidence scores — no generated prose, so they cost input tokens only.
 
-export type RequestType = 'invoice_question' | 'duplicate_charge' | 'other';
-export type Details = { billing_month?: string; amount?: string; charge_date?: string; card_last4?: string };
+export type RequestType = 'invoice_question' | 'duplicate_charge' | 'invoice_pdf' | 'other';
+export type Details = { billing_month?: string; amount?: string; charge_date?: string; card_last4?: string; company_name?: string };
 
 async function run(model: 'clef' | 'clairic', body: object) {
   // Imported here, not at the top, so tests can load this module in plain Node.
@@ -25,6 +25,7 @@ export async function classify(message: string): Promise<RequestType> {
         criteria: {
           invoice_question: 'A question about a bill or invoice, e.g. why it is higher or what it contains',
           duplicate_charge: 'The customer believes they were charged twice',
+          invoice_pdf: 'The customer wants a PDF copy of an invoice',
           other: 'Anything else',
         },
       },
@@ -65,6 +66,7 @@ export async function extract(message: string, today: string): Promise<Details> 
       amount: { type: 'number', decimals: 2, unit: 'USD', instructions: 'The amount the customer saw or was charged' },
       charge_date: { type: 'date', instructions: 'The date of the charge the customer names. Null if no date is mentioned.' },
       card_last4: { type: 'text', instructions: 'The last 4 digits of the card' },
+      company_name: { type: 'text', instructions: 'The company the invoice should be addressed to' },
     },
   });
   // Keep an answer only when Clairic found it. Dates come back null when
@@ -79,6 +81,7 @@ export async function extract(message: string, today: string): Promise<Details> 
     amount: found('amount'),
     charge_date: found('charge_date'),
     card_last4: found('card_last4'),
+    company_name: found('company_name'),
   };
   return Object.fromEntries(Object.entries(details).filter(([, v]) => v !== undefined));
 }

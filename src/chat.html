@@ -20,6 +20,7 @@
     .signal { align-self: stretch; max-width: none; font: .75rem/1.4 ui-monospace, monospace; opacity: .65;
               border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); }
     .signal::before { content: 'signal · '; font-weight: 600; }
+    .download { display: block; margin-top: .5rem; font-weight: 600; color: inherit; }
     .meta { font-size: .7rem; opacity: .6; margin-top: .25rem; }
     #thinking { align-self: flex-start; opacity: .6; font-style: italic; padding: 0 1rem; display: none; }
     form { display: flex; gap: .5rem; padding: .75rem; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
@@ -107,13 +108,22 @@
     let submissions = 0;
     function render(messages) {
       log.replaceChildren(...messages
-        .filter((m) => m.parts?.some((p) => p.type === 'text' && p.text))
+        .filter((m) => m.parts?.some((p) => (p.type === 'text' && p.text) || p.type === 'data-pdf'))
         .map((m) => {
           const el = document.createElement('div');
           // Anything that isn't the user or the agent (e.g. a signal appended
           // by an event hook) is shown as a muted signal line.
           el.className = `msg ${m.role === 'user' || m.role === 'assistant' ? m.role : 'signal'}`;
           el.textContent = m.parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n\n');
+          // A PDF the agent generated (streamed as a data part) becomes a download link.
+          for (const p of m.parts.filter((p) => p.type === 'data-pdf' && p.data?.base64)) {
+            const link = document.createElement('a');
+            link.className = 'download';
+            link.download = p.data.filename;
+            link.href = `data:application/pdf;base64,${p.data.base64}`;
+            link.textContent = `⬇ ${p.data.filename}`;
+            el.append(link);
+          }
           const tokens = m.metadata?.totalTokens;
           if (m.role === 'assistant' && typeof tokens === 'number') {
             const meta = document.createElement('div');
